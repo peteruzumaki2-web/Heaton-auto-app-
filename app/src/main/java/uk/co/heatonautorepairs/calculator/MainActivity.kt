@@ -43,6 +43,8 @@ private val Navy = Color(0xFF172D43)
 private val Red = Color(0xFFC62828)
 private val Pale = Color(0xFFF3F5F7)
 private val Green = Color(0xFF176B45)
+private val Muted = Color(0xFF627386)
+private val Border = Color(0xFFE5EAF0)
 private fun gbp(v: Double) = String.format(Locale.UK, "£%,.2f", v)
 private fun today() = SimpleDateFormat("dd/MM/yyyy", Locale.UK).format(Date())
 private fun safeNum(s: String) = s.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
@@ -122,11 +124,16 @@ class MainActivity : ComponentActivity() {
     val context= LocalContext.current
     val exportLauncher= rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if(uri!=null) runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(store.exportJson().toByteArray()) } } }
     val importLauncher= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) runCatching { val s=context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""; store.importJson(s) } }
-    Scaffold(bottomBar={ NavigationBar { listOf("Dashboard","Customers","Quotes","Invoices","Jobs","More").forEach { t -> NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Text(when(t){"Dashboard"->"⌂";"Customers"->"♙";"Quotes"->"£";"Invoices"->"▤";"Jobs"->"🔧";else->"•••"})},label={Text(t,fontSize=10.sp)}) } } }) { pad ->
+    Scaffold(bottomBar={ NavigationBar(containerColor=Color.White,tonalElevation=8.dp) { listOf("Dashboard","Customers","Quotes","Invoices","Jobs","More").forEach { t -> NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Text(when(t){"Dashboard"->"⌂";"Customers"->"♙";"Quotes"->"£";"Invoices"->"▤";"Jobs"->"⚒";else->"•••"},fontSize=18.sp)},label={Text(t,fontSize=9.sp,maxLines=1)}) } } }) { pad ->
         Column(Modifier.fillMaxSize().background(Pale).padding(pad)) {
-            Column(Modifier.fillMaxWidth().background(Navy).padding(horizontal=18.dp, vertical=14.dp)) { Text("HEATON AUTO REPAIRS",color=Color.White,fontWeight=FontWeight.Bold,fontSize=19.sp); Text("GARAGE MANAGEMENT SYSTEM",color=Color(0xFFD4E1ED),fontSize=10.sp) }
+            Row(Modifier.fillMaxWidth().background(Navy).padding(horizontal=18.dp, vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).background(Red,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){Text("H",color=Color.White,fontWeight=FontWeight.Black,fontSize=21.sp)}
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)){Text("HEATON AUTO REPAIRS",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text("MOBILE REPAIR MANAGER",color=Color(0xFFD4E1ED),fontSize=9.sp,letterSpacing=1.sp)}
+                Box(Modifier.background(Color(0xFF29435B),RoundedCornerShape(50)).padding(horizontal=10.dp, vertical=6.dp)){Text("ON THE GO",color=Color(0xFFD4E1ED),fontWeight=FontWeight.Bold,fontSize=9.sp)}
+            }
             when(tab) {
-                "Dashboard" -> Dashboard(store)
+                "Dashboard" -> Dashboard(store,onNewQuote={tab="Quotes"},onCustomers={tab="Customers"},onJobs={tab="Jobs"})
                 "Customers" -> CustomersScreen(store)
                 "Quotes" -> QuotesScreen(store)
                 "Invoices" -> InvoicesScreen(store,context)
@@ -137,20 +144,95 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun Dashboard(s: GarageStore) {
-    val outstanding=s.invoices.sumOf { max(0.0,it.total-it.paid) }; val paid=s.payments.sumOf { it.amount }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("Business overview",fontSize=21.sp,fontWeight=FontWeight.Bold,color=Navy)
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { Metric("Customers",s.customers.size.toString(),Modifier.weight(1f)); Metric("Active jobs",s.jobs.count{it.status!="Completed"}.toString(),Modifier.weight(1f)) }
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { Metric("Outstanding",gbp(outstanding),Modifier.weight(1f)); Metric("Payments recorded",gbp(paid),Modifier.weight(1f)) }
-        Text("Recent jobs",fontWeight=FontWeight.Bold,color=Navy,fontSize=18.sp)
-        if(s.jobs.isEmpty()) Empty("No jobs recorded yet. Create a quote and convert it to an invoice to start a job.")
-        s.jobs.takeLast(5).reversed().forEach { j -> val c=s.customers.find{it.id==j.customerId}; val v=s.vehicles.find{it.id==j.vehicleId}; InfoCard("${j.id} • ${c?.name ?: "Customer"}","${v?.reg ?: "Vehicle"} • ${j.description}",j.status) }
+@Composable private fun Dashboard(s: GarageStore,onNewQuote:()->Unit,onCustomers:()->Unit,onJobs:()->Unit) {
+    val outstanding=s.invoices.sumOf { max(0.0,it.total-it.paid) }
+    val paid=s.payments.sumOf { it.amount }
+    val activeJobs=s.jobs.count { it.status!="Completed" }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp, vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Text("Your business, at a glance",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Navy)
+            Text("Keep jobs moving wherever the work takes you.",fontSize=13.sp,color=Muted)
+        }
+        Card(
+            modifier=Modifier.fillMaxWidth(),
+            shape=RoundedCornerShape(20.dp),
+            colors=CardDefaults.cardColors(containerColor=Navy)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("WORK IN PROGRESS",color=Color(0xFFB8C9D8),fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)
+                        Text("$activeJobs active ${if(activeJobs==1)"job" else "jobs"}",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                    }
+                    Box(Modifier.size(48.dp).background(Color(0xFF29435B),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center) {
+                        Text(activeJobs.toString(),color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                    }
+                }
+                Text(if(activeJobs==0)"Ready for your next booking? Create a quote in a few taps." else "Stay on top of each repair, from first inspection to invoice.",color=Color(0xFFD4E1ED),fontSize=13.sp)
+                Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Button(onClick=onNewQuote,colors=ButtonDefaults.buttonColors(containerColor=Red),shape=RoundedCornerShape(12.dp)) { Text("＋ New quote",fontWeight=FontWeight.Bold) }
+                    OutlinedButton(onClick=onJobs,shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF6D8397))) { Text("View jobs") }
+                }
+            }
+        }
+        Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            Text("Business snapshot",fontSize=16.sp,fontWeight=FontWeight.Bold,color=Navy)
+            Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                Metric("Customers",s.customers.size.toString(),"PEOPLE",Modifier.weight(1f))
+                Metric("Balance due",gbp(outstanding),"TO COLLECT",Modifier.weight(1f),Red)
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                Metric("Active jobs",activeJobs.toString(),"IN PROGRESS",Modifier.weight(1f),Green)
+                Metric("Received",gbp(paid),"PAYMENTS",Modifier.weight(1f))
+            }
+        }
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Recent jobs",fontWeight=FontWeight.Bold,color=Navy,fontSize=16.sp,modifier=Modifier.weight(1f))
+            TextButton(onClick=onJobs){Text("All jobs")}
+        }
+        if(s.jobs.isEmpty()) {
+            Card(shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("Start with a customer",fontWeight=FontWeight.Bold,color=Navy,fontSize=16.sp)
+                    Text("Save their vehicle, prepare a repair quote, then turn accepted work into an invoice and job card.",color=Muted,fontSize=13.sp)
+                    OutlinedButton(onClick=onCustomers,shape=RoundedCornerShape(12.dp)){Text("＋ Add a customer")}
+                }
+            }
+        } else s.jobs.takeLast(4).reversed().forEach { j ->
+            val c=s.customers.find{it.id==j.customerId}
+            val v=s.vehicles.find{it.id==j.vehicleId}
+            JobSummaryCard(j,c?.name ?: "Customer",v?.reg ?: "Vehicle")
+        }
     }
 }
-@Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){ Card(modifier,colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(13.dp)){Text(label,color=Color.Gray,fontSize=12.sp);Text(value,color=Navy,fontSize=20.sp,fontWeight=FontWeight.Bold)}} }
+@Composable private fun Metric(label:String,value:String,kicker:String,modifier:Modifier=Modifier,accent:Color=Navy) {
+    Card(modifier,shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Color.White),border=androidx.compose.foundation.BorderStroke(1.dp,Border)) {
+        Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Text(kicker,color=Muted,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=0.8.sp)
+            Text(value,color=accent,fontSize=20.sp,fontWeight=FontWeight.Bold,maxLines=1)
+            Text(label,color=Muted,fontSize=11.sp)
+        }
+    }
+}
 @Composable private fun Empty(t:String){Text(t,color=Color.Gray,modifier=Modifier.fillMaxWidth().padding(16.dp))}
-@Composable private fun InfoCard(title:String,sub:String,status:String){Card(colors=CardDefaults.cardColors(containerColor=Color.White),modifier=Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontWeight=FontWeight.Bold,color=Navy);Text(sub,color=Color.Gray,fontSize=12.sp)};Text(status,color=if(status=="Completed"||status=="Paid") Green else Red,fontSize=12.sp,fontWeight=FontWeight.Bold)}}}
+@Composable private fun JobSummaryCard(job:Job,customer:String,registration:String) {
+    val statusColor=if(job.status=="Completed")Green else Red
+    Card(shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Color.White),border=androidx.compose.foundation.BorderStroke(1.dp,Border)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).background(Pale,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Text("⚒",color=Navy,fontSize=18.sp)}
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Text(customer,fontWeight=FontWeight.Bold,color=Navy,fontSize=14.sp,maxLines=1)
+                Text("$registration  •  ${job.description}",color=Muted,fontSize=12.sp,maxLines=1)
+                Text("${job.id}  •  ${job.startDate}",color=Muted,fontSize=10.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.background(statusColor.copy(alpha=.10f),RoundedCornerShape(50)).padding(horizontal=9.dp, vertical=6.dp)) {
+                Text(job.status,color=statusColor,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
+            }
+        }
+    }
+}
 
 @Composable private fun CustomersScreen(s:GarageStore){ var show by remember{mutableStateOf(false)}; Column(Modifier.fillMaxSize().padding(16.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("Customers & vehicles",fontSize=20.sp,fontWeight=FontWeight.Bold,color=Navy,modifier=Modifier.weight(1f));Button(onClick={show=true}){Text("+ Add")}};Spacer(Modifier.height(8.dp));LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){items(s.customers){c->val cars=s.vehicles.filter{it.customerId==c.id};Card(colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(14.dp)){Text(c.name,fontWeight=FontWeight.Bold,color=Navy);Text(listOf(c.phone,c.email,c.address).filter{it.isNotBlank()}.joinToString(" • "),fontSize=12.sp,color=Color.Gray);cars.forEach{Text("${it.reg} — ${it.make} ${it.model} • ${it.mileage} miles",fontSize=12.sp)}}}}};if(s.customers.isEmpty())Empty("Add a customer to get started.")};if(show) CustomerDialog(onDismiss={show=false},onSave={c,v->s.addCustomer(c);if(v!=null)s.addVehicle(v);show=false}) }
 @Composable private fun CustomerDialog(onDismiss:()->Unit,onSave:(Customer,Vehicle?)->Unit){var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var email by remember{mutableStateOf("")};var address by remember{mutableStateOf("")};var reg by remember{mutableStateOf("")};var make by remember{mutableStateOf("")};var model by remember{mutableStateOf("")};var mileage by remember{mutableStateOf("")}; AlertDialog(onDismissRequest=onDismiss,title={Text("Add customer and vehicle")},text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){FieldText("Customer name",name){name=it};FieldText("Telephone",phone){phone=it};FieldText("Email",email){email=it};FieldText("Address",address){address=it};Divider();Text("Vehicle (optional)",fontWeight=FontWeight.Bold);FieldText("Registration",reg){reg=it};FieldText("Make",make){make=it};FieldText("Model",model){model=it};FieldText("Mileage",mileage,true){mileage=it}}},confirmButton={TextButton(onClick={if(name.isNotBlank()){val id="CUS-${System.currentTimeMillis()}";val customer=Customer(id,name,phone,email,address);val vehicle=if(reg.isNotBlank()||make.isNotBlank()||model.isNotBlank()) Vehicle("VEH-${System.currentTimeMillis()}",id,reg.uppercase(),make,model,mileage,"") else null;onSave(customer,vehicle)}}){Text("Save")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}}) }
