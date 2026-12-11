@@ -6,6 +6,10 @@ plugins {
 android {
     namespace = "uk.co.heatonautorepairs.calculator"
     compileSdk = 35
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     defaultConfig {
         applicationId = "uk.co.heatonautorepairs.calculator"
         minSdk = 23
@@ -14,6 +18,9 @@ android {
         versionName = "2.0"
     }
     buildFeatures { compose = true }
+}
+kotlin {
+    jvmToolchain(17)
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
